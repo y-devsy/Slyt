@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PLAYROOM WATCH</title>
+<style>
+:root{
+ --bg:#09090d;--panel:#111118;--panel2:#181821;
+ --line:#292936;--purple:#9570ff;--text:#f4f1ff;
+ --muted:#898797;--green:#69e5a2;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+ font-family:Inter,"Segoe UI",sans-serif}
+button,input{font:inherit}
+button{cursor:pointer;border:0}
+.top{
+ height:66px;border-bottom:1px solid var(--line);
+ display:flex;align-items:center;justify-content:space-between;
+ padding:0 25px;background:#0d0d13;
+}
+.logo{font-weight:900;letter-spacing:2px;font-size:19px}
+.logo span{color:var(--purple)}
+.status{font-size:12px;color:var(--green)}
+main{max-width:1500px;margin:auto;padding:25px}
+.screen{display:none}
+.screen.active{display:block}
+.card{
+ background:var(--panel);border:1px solid var(--line);
+ border-radius:15px;padding:22px;
+}
+.lobby{max-width:600px;margin:65px auto}
+h1{font-size:28px;margin:0 0 8px}
+.sub{color:var(--muted);font-size:13px;margin-bottom:25px}
+label{font-size:12px;color:var(--muted);display:block;margin:15px 0 7px}
+input{
+ width:100%;background:#09090f;border:1px solid var(--line);
+ border-radius:9px;padding:13px;color:white;outline:none;
+}
+input:focus{border-color:var(--purple)}
+.btn{
+ background:var(--purple);color:white;padding:12px 18px;
+ border-radius:9px;font-weight:700;
+}
+.btn.secondary{background:var(--panel2);border:1px solid var(--line)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.actions{display:flex;gap:10px;margin-top:20px}
+.actions button{flex:1}
+.divider{height:1px;background:var(--line);margin:25px 0}
+.layout{
+ display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:18px;
+}
+.playerbox{
+ background:#000;border:1px solid var(--line);
+ border-radius:13px;overflow:hidden;
+}
+.playerbox iframe{width:100%;aspect-ratio:16/9;display:block;border:0}
+.nowplaying{padding:15px;background:var(--panel)}
+.video-title{font-weight:700;font-size:15px}
+.video-url{display:flex;gap:8px;margin-top:13px}
+.video-url input{flex:1;min-width:0}
+.controls{display:flex;gap:9px;margin-top:13px;flex-wrap:wrap}
+.control{
+ background:var(--panel2);border:1px solid var(--line);
+ color:white;padding:10px 15px;border-radius:8px;
+}
+.control:hover,.btn.secondary:hover{border-color:var(--purple)}
+.sidebar{display:flex;flex-direction:column;gap:15px}
+.section-title{font-size:13px;font-weight:800;margin-bottom:15px}
+.members{display:flex;flex-direction:column;gap:12px}
+.member{display:flex;align-items:center;gap:10px;font-size:13px}
+.avatar{
+ width:31px;height:31px;border-radius:10px;
+ display:grid;place-items:center;background:#30264c;
+ color:#c5afff;font-weight:800;
+}
+.badge{margin-left:auto;font-size:10px;color:var(--purple)}
+.chat{
+ height:340px;overflow-y:auto;display:flex;
+ flex-direction:column;gap:12px;margin-bottom:13px;
+}
+.message{font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.message strong{color:#b9a0ff}
+.chatform{display:flex;gap:7px}
+.chatform input{min-width:0}
+.chatform button{padding:0 13px}
+.roomcode{
+ font-size:23px;letter-spacing:5px;font-weight:900;
+ color:#c4adff;margin-top:8px;
+}
+.small{font-size:11px;color:var(--muted)}
+.notice{font-size:12px;color:var(--muted);margin-top:15px}
+.toast{
+ position:fixed;bottom:25px;left:50%;transform:translateX(-50%);
+ background:#282336;border:1px solid #55447e;padding:12px 20px;
+ border-radius:10px;font-size:13px;display:none;z-index:10;
+}
+@media(max-width:850px){
+ .layout{grid-template-columns:1fr}
+ main{padding:13px}
+ .lobby{margin:30px auto}
+ .sidebar{display:grid;grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<header class="top">
+ <div class="logo">PLAYROOM <span>WATCH</span></div>
+ <div class="status" id="connection">● OFFLINE</div>
+</header>
+
+<main>
+<section class="screen active" id="lobby">
+ <div class="card lobby">
+  <h1>Watch together.</h1>
+  <div class="sub">友達と同じYouTube動画を一緒に楽しもう。</div>
+
+  <label>ニックネーム</label>
+  <input id="nickname" maxlength="20" placeholder="名前を入力">
+
+  <div class="divider"></div>
+
+  <div class="section-title">新しいルームを作成</div>
+  <button class="btn" style="width:100%" onclick="createRoom()">＋ ルームを作成</button>
+
+  <div class="divider"></div>
+
+  <div class="section-title">ルームに参加</div>
+  <input id="roomInput" maxlength="30" placeholder="ルームIDを入力">
+  <button class="btn secondary" style="width:100%;margin-top:10px" onclick="joinRoom()">参加する →</button>
+
+  <div class="notice">PeerJSを利用したP2P通信です。</div>
+ </div>
+</section>
+
+<section class="screen" id="room">
+ <div class="layout">
+  <div>
+   <div class="playerbox">
+    <div id="player"></div>
+   </div>
+   <div class="nowplaying">
+    <div class="small">NOW PLAYING</div>
+    <div class="video-title" id="videoTitle">動画が選択されていません</div>
+    <div class="video-url">
+     <input id="videoInput" placeholder="YouTube URLを貼り付け">
+     <button class="btn" onclick="changeVideo()">再生</button>
+    </div>
+    <div class="controls">
+     <button class="control" onclick="sendControl('play')">▶ 再生</button>
+     <button class="control" onclick="sendControl('pause')">Ⅱ 停止</button>
+     <button class="control" onclick="sendControl('sync')">⟳ 同期</button>
+     <button class="control" onclick="copyInvite()">招待URL</button>
+     <button class="control" onclick="leaveRoom()">退出</button>
+    </div>
+   </div>
+   <div class="card" style="margin-top:15px">
+    <div class="section-title">ROOM INFORMATION</div>
+    <div class="small">ROOM ID</div>
+    <div class="roomcode" id="roomCode">------</div>
+    <div class="notice" id="roomRole"></div>
+   </div>
+  </div>
+
+  <aside class="sidebar">
+   <div class="card">
+    <div class="section-title">MEMBERS <span id="memberCount">0</span></div>
+    <div class="members" id="members"></div>
+   </div>
+   <div class="card">
+    <div class="section-title">LIVE CHAT</div>
+    <div class="chat" id="chat"></div>
+    <div class="chatform">
+     <input id="chatInput" placeholder="メッセージ..." maxlength="300">
+     <button class="btn" onclick="sendChat()">送信</button>
+    </div>
+   </div>
+  </aside>
+ </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+
+let peer=null;
+let connections=[];
+let host=false;
+let roomId="";
+let name="";
+let videoId="";
+let player=null;
+let playerReady=false;
+let members={};
+let syncTimer=null;
+let applyingRemote=false;
+
+function toast(message){
+ $("toast").textContent=message;
+ $("toast").style.display="block";
+ clearTimeout(toast.timer);
+ toast.timer=setTimeout(()=>$("toast").style.display="none",2500);
+}
+
+function showRoom(){
+ $("lobby").classList.remove("active");
+ $("room").classList.add("active");
+ $("connection").textContent="● CONNECTED";
+ $("connection").style.color="var(--green)";
+ $("roomCode").textContent=roomId;
+ $("roomRole").textContent=host?"あなたはホストです":"参加者として参加中";
+}
+
+function extractVideo(url){
+ try{
+  const u=new URL(url);
+  if(u.hostname.includes("youtu.be"))return u.pathname.slice(1);
+  if(u.hostname.includes("youtube.com")){
+   if(u.pathname==="/watch")return u.searchParams.get("v");
+   const m=u.pathname.match(/\/(embed|shorts)\/([^/?]+)/);
+   if(m)return m[2];
+  }
+ }catch(e){}
+ return null;
+}
+
+function initPlayer(id){
+ videoId=id;
+ $("videoTitle").textContent="YouTube動画: "+id;
+ if(player){
+  player.loadVideoById(id);
+  return;
+ }
+ if(!window.YT){
+  const s=document.createElement("script");
+  s.src="https://www.youtube.com/iframe_api";
+  document.head.appendChild(s);
+  window.onYouTubeIframeAPIReady=()=>initPlayer(id);
+  return;
+ }
+ createPlayer(id);
+}
+
+function createPlayer(id){
+ player=new YT.Player("player",{
+  videoId:id,
+  playerVars:{autoplay:1,controls:1,rel:0},
+  events:{
+   onReady:()=>{
+    playerReady=true;
+    if(host)broadcast({type:"video",id:videoId});
+   },
+   onStateChange:e=>{
+    if(!host||applyingRemote)return;
+    if(e.data===1)broadcast({type:"play",time:player.getCurrentTime()});
+    if(e.data===2)broadcast({type:"pause",time:player.getCurrentTime()});
+   }
+  }
+ });
+}
+
+function createRoom(){
+ name=$("nickname").value.trim()||"Guest";
+ host=true;
+ peer=new Peer();
+ peer.on("open",id=>{
+  roomId=id;
+  members[id]=name;
+  showRoom();
+  renderMembers();
+  toast("ルームを作成しました");
+ });
+ peer.on("connection",conn=>setupConnection(conn));
+ peer.on("error",e=>toast("接続エラー: "+e.type));
+}
+
+function joinRoom(){
+ name=$("nickname").value.trim()||"Guest";
+ roomId=$("roomInput").value.trim();
+ if(!roomId)return toast("ルームIDを入力してください");
+
+ host=false;
+ peer=new Peer();
+
+ peer.on("open",()=>{
+  const conn=peer.connect(roomId,{reliable:true});
+  setupConnection(conn,true);
+ });
+ peer.on("error",e=>toast("接続エラー: "+e.type));
+}
+
+function setupConnection(conn,joining=false){
+ conn.on("open",()=>{
+  connections.push(conn);
+  conn.send({type:"hello",name:name,id:peer.id});
+  if(joining){
+   showRoom();
+   toast("ルームに接続しました");
+  }
+ });
+ conn.on("data",data=>handleData(data,conn));
+ conn.on("close",()=>{
+  connections=connections.filter(c=>c!==conn);
+  if(host){
+   delete members[conn.peer];
+   broadcast({type:"memberRemove",id:conn.peer});
+   renderMembers();
+  }
+ });
+}
+
+function broadcast(data){
+ connections.forEach(c=>{
+  if(c.open)c.send(data);
+ });
+}
+
+function handleData(data,conn){
+ if(data.type==="hello"){
+  if(host){
+   members[data.id]=data.name;
+   conn.send({type:"welcome",members,videoId});
+   broadcast({type:"memberAdd",id:data.id,name:data.name});
+   renderMembers();
+  }
+ }
+
+ if(data.type==="welcome"){
+  members=data.members||{};
+  renderMembers();
+  if(data.videoId)initPlayer(data.videoId);
+ }
+
+ if(data.type==="memberAdd"){
+  members[data.id]=data.name;
+  renderMembers();
+ }
+
+ if(data.type==="memberRemove"){
+  delete members[data.id];
+  renderMembers();
+ }
+
+ if(data.type==="video"){
+  if(!host)initPlayer(data.id);
+ }
+
+ if(data.type==="play"||data.type==="pause"){
+  if(!host&&playerReady){
+   applyingRemote=true;
+   player.seekTo(data.time||0,true);
+   if(data.type==="play")player.playVideo();
+   else player.pauseVideo();
+   setTimeout(()=>applyingRemote=false,500);
+  }
+ }
+
+ if(data.type==="chat"){
+  addMessage(data.name,data.text);
+ }
+
+ if(data.type==="sync"&&!host){
+  applySync(data);
+ }
+}
+
+function renderMembers(){
+ $("memberCount").textContent=Object.keys(members).length;
+ $("members").innerHTML="";
+ Object.entries(members).forEach(([id,n])=>{
+  const row=document.createElement("div");
+  row.className="member";
+  const avatar=document.createElement("div");
+  avatar.className="avatar";
+  avatar.textContent=n.charAt(0).toUpperCase();
+  const text=document.createElement("span");
+  text.textContent=n;
+  row.append(avatar,text);
+  if(id===roomId){
+   const badge=document.createElement("span");
+   badge.className="badge";
+   badge.textContent="HOST";
+   row.append(badge);
+  }
+  $("members").append(row);
+ });
+}
+
+function changeVideo(){
+ if(!host)return toast("動画変更はホストのみ可能です");
+ const id=extractVideo($("videoInput").value.trim());
+ if(!id)return toast("有効なYouTube URLを入力してください");
+ videoId=id;
+ broadcast({type:"video",id});
+ initPlayer(id);
+}
+
+function sendControl(action){
+ if(!host)return toast("操作はホストのみ可能です");
+ if(!playerReady)return toast("動画を選択してください");
+ if(action==="play")player.playVideo();
+ if(action==="pause")player.pauseVideo();
+ if(action==="sync")syncNow();
+}
+
+function syncNow(){
+ if(!playerReady)return;
+ broadcast({
+  type:"sync",
+  time:player.getCurrentTime(),
+  state:player.getPlayerState()
+ });
+ toast("同期しました");
+}
+
+function applySync(data){
+ if(!playerReady)return;
+ applyingRemote=true;
+ player.seekTo(data.time,true);
+ if(data.state===1)player.playVideo();
+ else if(data.state===2)player.pauseVideo();
+ setTimeout(()=>applyingRemote=false,500);
+}
+
+function sendChat(){
+ const input=$("chatInput");
+ const text=input.value.trim();
+ if(!text)return;
+ const msg={type:"chat",name,text};
+ addMessage(name,text);
+ broadcast(msg);
+ input.value="";
+}
+
+function addMessage(user,text){
+ const div=document.createElement("div");
+ div.className="message";
+ const strong=document.createElement("strong");
+ strong.textContent=user+" ";
+ const span=document.createElement("span");
+ span.textContent=text;
+ div.append(strong,span);
+ $("chat").append(div);
+ $("chat").scrollTop=$("chat").scrollHeight;
+}
+
+$("chatInput").addEventListener("keydown",e=>{
+ if(e.key==="Enter")sendChat();
+});
+
+function copyInvite(){
+ const url=location.origin+location.pathname+"?room="+encodeURIComponent(roomId);
+ navigator.clipboard.writeText(url).then(()=>toast("招待URLをコピーしました"))
+ .catch(()=>prompt("招待URL",url));
+}
+
+function leaveRoom(){
+ if(peer)peer.destroy();
+ location.href=location.pathname;
+}
+
+window.addEventListener("load",()=>{
+ const room=new URLSearchParams(location.search).get("room");
+ if(room)$("roomInput").value=room;
+});
+</script>
+</body>
+</html>
